@@ -33,15 +33,19 @@ func killGroup(process *os.Process) error {
 
 func killAfterTreeFailure(process *os.Process, treeErr error) error {
 	err := process.Kill()
-	if errors.Is(err, os.ErrProcessDone) {
+	if err != nil && hasEnded(process) {
 		return nil
 	}
 	return errors.Join(fmt.Errorf("taskkill: %w", treeErr), err)
 }
 
 func hasEnded(process *os.Process) bool {
-	err := process.Signal(syscall.Signal(0))
-	return errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.EINVAL)
+	hasExited := false
+	releasedErr := process.WithHandle(func(handle uintptr) {
+		event, err := syscall.WaitForSingleObject(syscall.Handle(handle), 0)
+		hasExited = err == nil && event == syscall.WAIT_OBJECT_0
+	})
+	return hasExited || releasedErr != nil
 }
 
 func isReaderGone(err error) bool {
