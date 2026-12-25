@@ -13,10 +13,10 @@ import (
 	"github.com/Herrscherd/herrscher-backend-kit/child"
 )
 
-const morePipesThanOne = 1 << 20
+const moreThanAPipeHolds = 1 << 20
 
 func TestReadTakesTheOutputWhileTheInputIsWritten(t *testing.T) {
-	input := strings.Repeat("0123456789abcdef", morePipesThanOne/16)
+	input := strings.Repeat("0123456789abcdef", moreThanAPipeHolds/16)
 	run := start(t, helper(helperEcho), input)
 	text, err := readAll(run)
 	if err != nil {
@@ -136,7 +136,7 @@ func TestExitedClosesOnceTheCommandIsGone(t *testing.T) {
 }
 
 func TestInputTheCommandDoesNotReadIsNotAFailure(t *testing.T) {
-	run := start(t, helper(helperSkip), strings.Repeat("x", morePipesThanOne))
+	run := start(t, helper(helperSkip), strings.Repeat("x", moreThanAPipeHolds))
 	if err := run.Drain(); err != nil {
 		t.Fatal(err)
 	}

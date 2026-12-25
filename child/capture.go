@@ -33,9 +33,9 @@ type Output struct {
 
 // Capture runs the command to its end with input on its standard input, and
 // keeps at most stdoutLimit bytes of its standard output. The rest is read and
-// dropped, so the command never blocks on it. What the command left running is
-// killed as [Command.Start] does, and is not a failure. The output is returned
-// with the error of [Run.Wait] when there is one.
+// dropped, so the command never blocks on it. A command that left something
+// running is not a failure, and on systems with process groups what it left is
+// killed. The output is returned with the error of [Run.Wait] when there is one.
 func (c Command) Capture(ctx context.Context, input string, stdoutLimit int) (Output, error) {
 	stderr := &cappedBuffer{limit: CaptureLimit}
 	run, err := c.Start(ctx, input, stderr)

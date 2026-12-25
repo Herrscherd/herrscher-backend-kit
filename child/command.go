@@ -4,8 +4,8 @@
 // the output bounded, and the whole process group killed when the turn ends or
 // its context is done, so that nothing the CLI left in the background holds a
 // turn open. The arguments, the output format and the errors shown to a user
-// belong to the backend. The cursor, grok, antigravity and codex backends import
-// it.
+// belong to the backend. It is made for the cursor, grok, antigravity and codex
+// backends.
 //
 // A CLI that keeps a conversation open goes through [Command.Start]; a question
 // with one short answer goes through [Command.Capture].
@@ -38,9 +38,10 @@ func SplitCommand(setting, fallback string) []string {
 }
 
 // Cmd returns the command ready to be wired and started by the caller. Its
-// Cancel function, run when ctx is done, kills the process and everything it
-// started; a caller that stops the command by itself runs it too, once the
-// command has started. It returns an error when something may still run.
+// Cancel function runs when ctx is done and kills the process and everything it
+// started. A caller may also run Cancel itself once the command has started.
+// Cancel returns an error when something may still run, and [exec.Cmd.Wait] does
+// not repeat that error once the process is dead.
 func (c Command) Cmd(ctx context.Context) *exec.Cmd {
 	var program string
 	var args []string

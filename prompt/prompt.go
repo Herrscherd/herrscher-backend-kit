@@ -1,8 +1,8 @@
 // Package prompt builds the text a Herrscher backend sends to its CLI.
 //
 // It owns two rules every backend shares: recalled memory is fenced as data and
-// cannot close its own fence, and attachments are named after the message. The
-// cursor, grok, antigravity, codex and claude backends import it.
+// cannot close its own fence, and attachments are named after the message. It is
+// made for the cursor, grok, antigravity, codex and claude backends.
 package prompt
 
 import (

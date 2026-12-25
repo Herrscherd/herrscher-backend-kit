@@ -97,11 +97,55 @@ func TestAnEscapedLeftoverHoldingTheOutputIsCutAfterTheGrace(t *testing.T) {
 	assertBounded(t, started)
 }
 
+func TestAnEscapedLeftoverHoldingTheErrorsDoesNotHoldTheCaller(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	started := time.Now()
+	script := "setsid sh -c 'echo $$ > %[1]s; exec sleep 30' >/dev/null &\nwhile [ ! -s %[1]s ]; do :; done\nprintf oops >&2"
+	var stderr strings.Builder
+	run, err := shell(script, pidPath).Start(t.Context(), "", &stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer run.Stop()
+	if err := run.Drain(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Wait(); err != nil {
+		t.Fatalf("Wait = %v, want nil", err)
+	}
+	if stderr.String() != "oops" {
+		t.Fatalf("stderr = %q, want oops", stderr.String())
+	}
+	assertBounded(t, started)
+}
+
+func TestCmdKillsTheWholeGroupWhenItsContextIsDone(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cmd := shell("sleep 30 &\necho $! > %s\necho ready\nsleep 30", pidPath).Cmd(ctx)
+	output, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadFull(output, make([]byte, len("ready"))); err != nil {
+		t.Fatal(err)
+	}
+	cancel()
+	if err := cmd.Wait(); err == nil {
+		t.Fatal("Wait = nil, want the killed command reported")
+	}
+	assertGone(t, readPid(t, pidPath))
+}
+
 func TestAnEscapedLeftoverHoldingTheInputDoesNotHoldTheCaller(t *testing.T) {
 	pidPath := leftoverPidFile(t)
 	started := time.Now()
 	script := "exec 3<&0\nsetsid sh -c 'echo $$ > %[1]s; exec sleep 30' <&3 >/dev/null &\nwhile [ ! -s %[1]s ]; do :; done\nprintf ok"
-	run := start(t, shell(script, pidPath), strings.Repeat("x", morePipesThanOne))
+	run := start(t, shell(script, pidPath), strings.Repeat("x", moreThanAPipeHolds))
 	text, err := readAll(run)
 	if err != nil || text != "ok" {
 		t.Fatalf("Read = %q, %v, want ok", text, err)
