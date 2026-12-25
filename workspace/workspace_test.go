@@ -191,7 +191,7 @@ func TestWriteAgentsJoinsThePersonaAndTheUserNotes(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if got := mustRead(t, filepath.Join(dir, "AGENTS.md")); got != tc.want {
+			if got := mustRead(t, filepath.Join(dir, workspace.AgentsFile)); got != tc.want {
 				t.Fatalf("AGENTS.md = %q, want %q", got, tc.want)
 			}
 		})
@@ -205,7 +205,7 @@ func TestWriteAgentsWritesNothingWithoutInstructions(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "AGENTS.md")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(dir, workspace.AgentsFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lstat AGENTS.md = %v, want no file", err)
 	}
 }

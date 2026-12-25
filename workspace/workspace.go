@@ -15,11 +15,13 @@ import (
 	"path/filepath"
 )
 
+// AgentsFile is the file [WriteAgents] writes, at the top of the workspace.
+const AgentsFile = "AGENTS.md"
+
 const (
 	fileMode      = 0o600
 	dirMode       = 0o700
 	stagingSuffix = ".staging"
-	agentsFile    = "AGENTS.md"
 	userHeading   = "\n\n# User\n\n"
 )
 
@@ -70,7 +72,7 @@ func WriteFile(root *os.Root, relative string, content []byte) error {
 }
 
 // WriteAgents puts the persona of the agent, then the notes about its user, in
-// the AGENTS.md file at the top of root. A nil user leaves the notes out, and an
+// [AgentsFile]. A nil user leaves the notes out, and an
 // empty persona with a nil user writes no file. It returns the errors of
 // [WriteFile].
 func WriteAgents(root *os.Root, persona string, user *string) error {
@@ -81,7 +83,7 @@ func WriteAgents(root *os.Root, persona string, user *string) error {
 	if user != nil {
 		content += userHeading + *user
 	}
-	return WriteFile(root, agentsFile, []byte(content))
+	return WriteFile(root, AgentsFile, []byte(content))
 }
 
 func refuseNonRegular(root *os.Root, relative string) error {

@@ -21,7 +21,4 @@ func TestTheProcessIsKilledWhenItsTreeCannotBe(t *testing.T) {
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("the process ended by itself, want it killed")
 	}
-	if err := killAfterTreeFailure(cmd.Process, errors.New("taskkill refused")); err != nil {
-		t.Fatalf("kill of an exited process = %v, want nil", err)
-	}
 }

@@ -31,7 +31,7 @@ func Example() {
 		fmt.Println(err)
 		return
 	}
-	agents, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	agents, err := os.ReadFile(filepath.Join(dir, workspace.AgentsFile))
 	if err != nil {
 		fmt.Println(err)
 		return
