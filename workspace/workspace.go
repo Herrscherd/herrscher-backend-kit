@@ -3,8 +3,8 @@
 //
 // It owns how such a file reaches the disk: confined to the folder, staged next
 // to its target, then renamed over it, readable by its owner only on systems with
-// file modes. What goes in the files belongs to the backend. The cursor, grok,
-// antigravity, codex and claude backends import it.
+// file modes. What goes in the files belongs to the backend. It is made for
+// the cursor, grok, antigravity, codex and claude backends.
 package workspace
 
 import (
@@ -33,8 +33,8 @@ var (
 	ErrNotRegular = errors.New("workspace file is not a regular file")
 )
 
-// Prepare creates dir when it is missing and runs write on it. The root write
-// receives refuses every path that leaves dir, and is closed when write returns.
+// Prepare creates dir when it is missing and runs write with a root opened on it.
+// That root refuses every path that leaves dir, and is closed when write returns.
 // It returns [ErrNoDirectory] for an empty dir, and the error of write.
 func Prepare(dir string, write func(root *os.Root) error) error {
 	if dir == "" {
@@ -61,17 +61,7 @@ func WriteFile(root *os.Root, relative string, content []byte) error {
 	if err := refuseNonRegular(root, relative); err != nil {
 		return err
 	}
-	staged := relative + stagingSuffix
-	if err := root.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if err := writeStaged(root, staged, content); err != nil {
-		return errors.Join(err, root.Remove(staged))
-	}
-	if err := root.Rename(staged, relative); err != nil {
-		return errors.Join(err, root.Remove(staged))
-	}
-	return nil
+	return replaceWhole(root, relative, content)
 }
 
 // WriteAgents puts the persona of the agent, then the notes about its user, in
@@ -99,6 +89,20 @@ func refuseNonRegular(root *os.Root, relative string) error {
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("%s: %w", relative, ErrNotRegular)
+	}
+	return nil
+}
+
+func replaceWhole(root *os.Root, relative string, content []byte) error {
+	staged := relative + stagingSuffix
+	if err := root.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := writeStaged(root, staged, content); err != nil {
+		return errors.Join(err, root.Remove(staged))
+	}
+	if err := root.Rename(staged, relative); err != nil {
+		return errors.Join(err, root.Remove(staged))
 	}
 	return nil
 }

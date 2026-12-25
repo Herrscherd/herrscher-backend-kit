@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Herrscherd/herrscher-backend-kit/workspace"
@@ -149,8 +150,9 @@ func TestWriteFileRefusesAFolderLinkedOutOfTheWorkspace(t *testing.T) {
 	dir, outside := t.TempDir(), t.TempDir()
 	linkOrSkip(t, outside, filepath.Join(dir, filepath.Dir(relative)))
 
-	if err := writeInto(dir, "escaped"); err == nil {
-		t.Fatal("a file was written through a folder linked out of the workspace")
+	refused, isPathError := errors.AsType[*os.PathError](writeInto(dir, "escaped"))
+	if !isPathError || !strings.Contains(refused.Error(), "escapes") {
+		t.Fatalf("err = %v, want the path refused because it escapes the workspace", refused)
 	}
 	entries, err := os.ReadDir(outside)
 	if err != nil {
