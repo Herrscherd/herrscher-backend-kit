@@ -2,9 +2,9 @@
 // session.
 //
 // It owns how such a file reaches the disk: confined to the folder, staged next
-// to its target, then renamed over it, readable by its owner only. What goes in
-// the files belongs to the backend. The cursor, grok, antigravity, codex and
-// claude backends import it.
+// to its target, then renamed over it, readable by its owner only on systems with
+// file modes. What goes in the files belongs to the backend. It is made for
+// the cursor, grok, antigravity, codex and claude backends.
 package workspace
 
 import (
@@ -15,11 +15,13 @@ import (
 	"path/filepath"
 )
 
+// AgentsFile is the file [WriteAgents] writes, at the top of the workspace.
+const AgentsFile = "AGENTS.md"
+
 const (
 	fileMode      = 0o600
 	dirMode       = 0o700
 	stagingSuffix = ".staging"
-	agentsFile    = "AGENTS.md"
 	userHeading   = "\n\n# User\n\n"
 )
 
@@ -31,8 +33,8 @@ var (
 	ErrNotRegular = errors.New("workspace file is not a regular file")
 )
 
-// Prepare creates dir when it is missing and runs write on it. The root write
-// receives refuses every path that leaves dir, and is closed when write returns.
+// Prepare creates dir when it is missing and runs write with a root opened on it.
+// That root refuses every path that leaves dir, and is closed when write returns.
 // It returns [ErrNoDirectory] for an empty dir, and the error of write.
 func Prepare(dir string, write func(root *os.Root) error) error {
 	if dir == "" {
@@ -49,8 +51,8 @@ func Prepare(dir string, write func(root *os.Root) error) error {
 }
 
 // WriteFile puts content in the file at relative, creating its folders. The file
-// that was there is replaced whole, never written into, and the new one is
-// readable by its owner only. It returns [ErrNotRegular] when relative names
+// that was there is replaced whole, never written into, and the new one has
+// the mode 0600. It returns [ErrNotRegular] when relative names
 // something other than a regular file.
 func WriteFile(root *os.Root, relative string, content []byte) error {
 	if err := root.MkdirAll(filepath.Dir(relative), dirMode); err != nil {
@@ -59,20 +61,13 @@ func WriteFile(root *os.Root, relative string, content []byte) error {
 	if err := refuseNonRegular(root, relative); err != nil {
 		return err
 	}
-	staged := relative + stagingSuffix
-	if err := root.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return err
-	}
-	if err := writeStaged(root, staged, content); err != nil {
-		return errors.Join(err, root.Remove(staged))
-	}
-	return root.Rename(staged, relative)
+	return replaceWhole(root, relative, content)
 }
 
 // WriteAgents puts the persona of the agent, then the notes about its user, in
-// the AGENTS.md file at the top of root. A nil user leaves the notes out, and an
-// empty persona with a nil user writes no file. It returns the errors of
-// [WriteFile].
+// [AgentsFile]. A nil user leaves the notes out. An empty persona with a nil user
+// writes nothing, and leaves the file already there as it is. It returns the
+// errors of [WriteFile].
 func WriteAgents(root *os.Root, persona string, user *string) error {
 	if persona == "" && user == nil {
 		return nil
@@ -81,7 +76,7 @@ func WriteAgents(root *os.Root, persona string, user *string) error {
 	if user != nil {
 		content += userHeading + *user
 	}
-	return WriteFile(root, agentsFile, []byte(content))
+	return WriteFile(root, AgentsFile, []byte(content))
 }
 
 func refuseNonRegular(root *os.Root, relative string) error {
@@ -94,6 +89,20 @@ func refuseNonRegular(root *os.Root, relative string) error {
 	}
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("%s: %w", relative, ErrNotRegular)
+	}
+	return nil
+}
+
+func replaceWhole(root *os.Root, relative string, content []byte) error {
+	staged := relative + stagingSuffix
+	if err := root.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := writeStaged(root, staged, content); err != nil {
+		return errors.Join(err, root.Remove(staged))
+	}
+	if err := root.Rename(staged, relative); err != nil {
+		return errors.Join(err, root.Remove(staged))
 	}
 	return nil
 }

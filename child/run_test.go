@@ -13,10 +13,10 @@ import (
 	"github.com/Herrscherd/herrscher-backend-kit/child"
 )
 
-const morePipesThanOne = 1 << 20
+const moreThanAPipeHolds = 1 << 20
 
 func TestReadTakesTheOutputWhileTheInputIsWritten(t *testing.T) {
-	input := strings.Repeat("0123456789abcdef", morePipesThanOne/16)
+	input := strings.Repeat("0123456789abcdef", moreThanAPipeHolds/16)
 	run := start(t, helper(helperEcho), input)
 	text, err := readAll(run)
 	if err != nil {
@@ -133,4 +133,24 @@ func TestExitedClosesOnceTheCommandIsGone(t *testing.T) {
 	case <-time.After(turnLimit):
 		t.Fatal("Exited still open after the command ended")
 	}
+}
+
+func TestInputTheCommandDoesNotReadIsNotAFailure(t *testing.T) {
+	run := start(t, helper(helperSkip), strings.Repeat("x", moreThanAPipeHolds))
+	if err := run.Drain(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Wait(); err != nil {
+		t.Fatalf("Wait = %v, want nil", err)
+	}
+}
+
+func TestCaptureOfACommandThatLeftAChildSucceeds(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	started := time.Now()
+	got, err := helper(helperSpawn, pidPath).Capture(t.Context(), "", child.CaptureLimit)
+	if err != nil || got.Stdout != "ok" {
+		t.Fatalf("Capture = %q, %v, want ok", got.Stdout, err)
+	}
+	assertBounded(t, started)
 }

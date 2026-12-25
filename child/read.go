@@ -87,7 +87,8 @@ func IgnoreCut(err error) error {
 
 // ReadLine returns the next line of reader with its line feed, whatever the size
 // of its buffer. The last line comes with the error that ended the output. A line
-// longer than limit bytes is dropped with [ErrLineTooLong].
+// longer than limit bytes ends with [ErrLineTooLong], and the reader is left in the
+// middle of it.
 func ReadLine(reader *bufio.Reader, limit int) ([]byte, error) {
 	var line []byte
 	for {

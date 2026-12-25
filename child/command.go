@@ -4,14 +4,11 @@
 // the output bounded, and the whole process group killed when the turn ends or
 // its context is done, so that nothing the CLI left in the background holds a
 // turn open. The arguments, the output format and the errors shown to a user
-// belong to the backend. The cursor, grok, antigravity and codex backends import
-// it.
+// belong to the backend. It is made for the cursor, grok, antigravity and codex
+// backends.
 //
 // A CLI that keeps a conversation open goes through [Command.Start]; a question
 // with one short answer goes through [Command.Capture].
-//
-// On systems without process groups a tree that taskkill cannot kill is reported
-// to the default [log/slog] logger.
 package child
 
 import (
@@ -41,8 +38,11 @@ func SplitCommand(setting, fallback string) []string {
 }
 
 // Cmd returns the command ready to be wired and started by the caller. Its
-// Cancel function, run when ctx is done, kills the process and everything it
-// started; the caller may also run it once the command has started.
+// Cancel function runs when ctx is done and kills the process and everything it
+// started. A caller may also run Cancel itself once the command has started.
+// Cancel returns an error when something may still run. [exec.Cmd.Wait] reports
+// that error only when the command then exits with success, and its exit status
+// otherwise.
 func (c Command) Cmd(ctx context.Context) *exec.Cmd {
 	var program string
 	var args []string

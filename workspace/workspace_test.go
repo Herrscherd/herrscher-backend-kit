@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Herrscherd/herrscher-backend-kit/workspace"
@@ -149,8 +150,9 @@ func TestWriteFileRefusesAFolderLinkedOutOfTheWorkspace(t *testing.T) {
 	dir, outside := t.TempDir(), t.TempDir()
 	linkOrSkip(t, outside, filepath.Join(dir, filepath.Dir(relative)))
 
-	if err := writeInto(dir, "escaped"); err == nil {
-		t.Fatal("a file was written through a folder linked out of the workspace")
+	err := writeInto(dir, "escaped")
+	if refused, isPathError := errors.AsType[*os.PathError](err); !isPathError || !strings.Contains(refused.Error(), "escapes") {
+		t.Fatalf("err = %v, want the path refused because it escapes the workspace", err)
 	}
 	entries, err := os.ReadDir(outside)
 	if err != nil {
@@ -191,7 +193,7 @@ func TestWriteAgentsJoinsThePersonaAndTheUserNotes(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if got := mustRead(t, filepath.Join(dir, "AGENTS.md")); got != tc.want {
+			if got := mustRead(t, filepath.Join(dir, workspace.AgentsFile)); got != tc.want {
 				t.Fatalf("AGENTS.md = %q, want %q", got, tc.want)
 			}
 		})
@@ -205,7 +207,7 @@ func TestWriteAgentsWritesNothingWithoutInstructions(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(filepath.Join(dir, "AGENTS.md")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Lstat(filepath.Join(dir, workspace.AgentsFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("lstat AGENTS.md = %v, want no file", err)
 	}
 }

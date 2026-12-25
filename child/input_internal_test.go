@@ -3,7 +3,6 @@ package child
 import (
 	"errors"
 	"os"
-	"syscall"
 	"testing"
 )
 
@@ -23,7 +22,6 @@ func TestWriteInputReportsWhatIsNotAnEarlyExit(t *testing.T) {
 		want error
 	}{
 		{"broken write", broken, broken},
-		{"reader gone", &os.PathError{Op: "write", Path: "stdin", Err: syscall.EPIPE}, nil},
 		{"closed by the exit", os.ErrClosed, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

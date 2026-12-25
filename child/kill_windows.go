@@ -1,18 +1,20 @@
-//go:build !unix
-
 package child
 
 import (
 	"context"
 	"errors"
-	"log/slog"
+	"fmt"
 	"os"
 	"os/exec"
 	"strconv"
+	"syscall"
 	"time"
 )
 
-const treeKillLimit = 10 * time.Second
+const (
+	treeKillLimit   = 10 * time.Second
+	errPipeIsClosed = syscall.Errno(232)
+)
 
 func groupChild(*exec.Cmd) {}
 
@@ -27,14 +29,17 @@ func killGroup(process *os.Process) error {
 }
 
 func killAfterTreeFailure(process *os.Process, treeErr error) error {
-	slog.Warn("taskkill failed, killing the child process only", "error", treeErr)
 	err := process.Kill()
-	if err != nil && !errors.Is(err, os.ErrProcessDone) {
-		return err
+	if errors.Is(err, os.ErrProcessDone) {
+		return nil
 	}
-	return nil
+	return errors.Join(fmt.Errorf("taskkill: %w", treeErr), err)
 }
 
 func killLeftovers(*os.Process) error {
 	return nil
+}
+
+func isReaderGone(err error) bool {
+	return errors.Is(err, syscall.ERROR_BROKEN_PIPE) || errors.Is(err, errPipeIsClosed)
 }
