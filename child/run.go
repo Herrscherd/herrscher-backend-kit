@@ -115,7 +115,7 @@ func (r *Run) reap() {
 	if errors.Is(waitErr, exec.ErrWaitDelay) {
 		waitErr = nil
 	}
-	killErr := killLeftovers(r.cmd.Process)
+	killErr := killGroup(r.cmd.Process)
 	closeErr := closeOnce(r.stdin)
 	<-r.written
 	r.exitErr = errors.Join(waitErr, r.stopErr, killErr, closeErr, r.inputErr)

@@ -40,7 +40,9 @@ func SplitCommand(setting, fallback string) []string {
 // Cmd returns the command ready to be wired and started by the caller. Its
 // Cancel function runs when ctx is done and kills the process, even when it left
 // its group, and the group it started. A caller may also run Cancel itself once
-// the command has started. Cancel returns an error when something may still run.
+// the command has started. After [exec.Cmd.Wait], Cancel kills what the command
+// left running on systems with process groups, and does nothing elsewhere. It
+// returns an error when something may still run.
 // [exec.Cmd.Wait] reports that error only when the command then exits with
 // success, and its exit status otherwise.
 func (c Command) Cmd(ctx context.Context) *exec.Cmd {

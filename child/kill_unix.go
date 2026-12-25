@@ -25,10 +25,6 @@ func killGroup(process *os.Process) error {
 	return errors.Join(groupErr, leaderErr)
 }
 
-func killLeftovers(process *os.Process) error {
-	return killGroup(process)
-}
-
 func isReaderGone(err error) bool {
 	return errors.Is(err, syscall.EPIPE)
 }

@@ -19,6 +19,9 @@ const (
 func groupChild(*exec.Cmd) {}
 
 func killGroup(process *os.Process) error {
+	if hasEnded(process) {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), treeKillLimit)
 	defer cancel()
 	treeErr := exec.CommandContext(ctx, "taskkill", "/T", "/F", "/PID", strconv.Itoa(process.Pid)).Run()
@@ -36,8 +39,8 @@ func killAfterTreeFailure(process *os.Process, treeErr error) error {
 	return errors.Join(fmt.Errorf("taskkill: %w", treeErr), err)
 }
 
-func killLeftovers(*os.Process) error {
-	return nil
+func hasEnded(process *os.Process) bool {
+	return errors.Is(process.Signal(syscall.Signal(0)), os.ErrProcessDone)
 }
 
 func isReaderGone(err error) bool {
