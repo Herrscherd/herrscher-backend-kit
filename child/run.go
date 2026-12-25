@@ -14,11 +14,13 @@ import (
 type Run struct {
 	cmd      *exec.Cmd
 	stop     context.CancelFunc
+	killTree func() error
 	stdin    *os.File
 	stdout   *os.File
 	written  chan struct{}
 	exited   chan struct{}
 	inputErr error
+	stopErr  error
 	exitErr  error
 }
 
@@ -41,19 +43,21 @@ func (c Command) Start(ctx context.Context, input string, stderr io.Writer) (*Ru
 	cmd.Stdout = stdoutWriter
 	cmd.Stderr = stderr
 	cmd.WaitDelay = outputGrace
+	run := &Run{
+		cmd:      cmd,
+		stop:     stop,
+		killTree: cmd.Cancel,
+		stdin:    stdinWriter,
+		stdout:   stdoutReader,
+		written:  make(chan struct{}),
+		exited:   make(chan struct{}),
+	}
+	cmd.Cancel = run.killAndKeepError
 	startErr := cmd.Start()
 	childEnds := errors.Join(stdinReader.Close(), stdoutWriter.Close())
 	if startErr != nil {
 		stop()
 		return nil, errors.Join(startErr, childEnds, stdinWriter.Close(), stdoutReader.Close())
-	}
-	run := &Run{
-		cmd:     cmd,
-		stop:    stop,
-		stdin:   stdinWriter,
-		stdout:  stdoutReader,
-		written: make(chan struct{}),
-		exited:  make(chan struct{}),
 	}
 	go run.write(input)
 	go run.reap()
@@ -78,12 +82,17 @@ func (r *Run) Exited() <-chan struct{} {
 
 // Wait waits for the command to exit and releases its output. A command blocked
 // on an output nobody reads does not exit: [Run.Drain] or [Run.Stop] comes
-// first. The error is the one of [exec.Cmd.Wait], joined with a failure to write
-// the input. A command that exits without reading all of its input is not a
-// failure.
+// first. The error is the one of [exec.Cmd.Wait], joined with a failure to kill
+// what the command started and a failure to write the input. A command that exits
+// without reading all of its input is not a failure.
 func (r *Run) Wait() error {
 	<-r.exited
 	return errors.Join(r.exitErr, r.closeStdout())
+}
+
+func (r *Run) killAndKeepError() error {
+	r.stopErr = r.killTree()
+	return nil
 }
 
 func (r *Run) write(input string) {
@@ -109,7 +118,7 @@ func (r *Run) reap() {
 	killErr := killLeftovers(r.cmd.Process)
 	closeErr := closeOnce(r.stdin)
 	<-r.written
-	r.exitErr = errors.Join(waitErr, killErr, closeErr, r.inputErr)
+	r.exitErr = errors.Join(waitErr, r.stopErr, killErr, closeErr, r.inputErr)
 }
 
 func (r *Run) closeStdout() error {
