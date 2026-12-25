@@ -150,9 +150,9 @@ func TestWriteFileRefusesAFolderLinkedOutOfTheWorkspace(t *testing.T) {
 	dir, outside := t.TempDir(), t.TempDir()
 	linkOrSkip(t, outside, filepath.Join(dir, filepath.Dir(relative)))
 
-	refused, isPathError := errors.AsType[*os.PathError](writeInto(dir, "escaped"))
-	if !isPathError || !strings.Contains(refused.Error(), "escapes") {
-		t.Fatalf("err = %v, want the path refused because it escapes the workspace", refused)
+	err := writeInto(dir, "escaped")
+	if refused, isPathError := errors.AsType[*os.PathError](err); !isPathError || !strings.Contains(refused.Error(), "escapes") {
+		t.Fatalf("err = %v, want the path refused because it escapes the workspace", err)
 	}
 	entries, err := os.ReadDir(outside)
 	if err != nil {
