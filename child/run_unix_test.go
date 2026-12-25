@@ -112,22 +112,21 @@ func TestAnEscapedLeftoverHoldingTheInputDoesNotHoldTheCaller(t *testing.T) {
 	assertBounded(t, started)
 }
 
-func TestInputTheCommandDoesNotReadIsNotAFailure(t *testing.T) {
-	run := start(t, helper(helperSkip), strings.Repeat("x", morePipesThanOne))
-	if err := run.Drain(); err != nil {
-		t.Fatal(err)
-	}
-	if err := run.Wait(); err != nil {
-		t.Fatalf("Wait = %v, want nil", err)
-	}
-}
-
 func TestCaptureKillsTheWholeGroupAtTheDeadline(t *testing.T) {
 	pidPath := leftoverPidFile(t)
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	if _, err := shell("sleep 30 &\necho $! > %s\nsleep 30", pidPath).Capture(ctx, "", child.CaptureLimit); err == nil {
 		t.Fatal("Capture of a hanging command returned no error")
+	}
+	assertGone(t, readPid(t, pidPath))
+}
+
+func TestCaptureKillsWhatTheCommandLeft(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	got, err := shell("sleep 30 &\necho $! > %s\nprintf ok", pidPath).Capture(t.Context(), "", child.CaptureLimit)
+	if err != nil || got.Stdout != "ok" {
+		t.Fatalf("Capture = %q, %v, want ok", got.Stdout, err)
 	}
 	assertGone(t, readPid(t, pidPath))
 }

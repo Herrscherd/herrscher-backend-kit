@@ -7,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"syscall"
 )
 
 // Run is a started command whose output is read by [Read]. Its owner calls Wait
@@ -95,7 +94,7 @@ func (r *Run) write(input string) {
 func writeInput(stdin io.WriteCloser, input string) error {
 	_, err := io.Copy(stdin, strings.NewReader(input))
 	err = errors.Join(err, closeOnce(stdin))
-	if errors.Is(err, syscall.EPIPE) || errors.Is(err, os.ErrClosed) {
+	if isReaderGone(err) || errors.Is(err, os.ErrClosed) {
 		return nil
 	}
 	return err

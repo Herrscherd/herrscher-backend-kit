@@ -9,9 +9,6 @@
 //
 // A CLI that keeps a conversation open goes through [Command.Start]; a question
 // with one short answer goes through [Command.Capture].
-//
-// On systems without process groups a tree that taskkill cannot kill is reported
-// to the default [log/slog] logger.
 package child
 
 import (
@@ -43,7 +40,7 @@ func SplitCommand(setting, fallback string) []string {
 // Cmd returns the command ready to be wired and started by the caller. Its
 // Cancel function, run when ctx is done, kills the process and everything it
 // started; a caller that stops the command by itself runs it too, once the
-// command has started.
+// command has started. It returns an error when something may still run.
 func (c Command) Cmd(ctx context.Context) *exec.Cmd {
 	var program string
 	var args []string

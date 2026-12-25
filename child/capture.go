@@ -3,15 +3,23 @@ package child
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
+	"regexp"
 	"strings"
-	"time"
 )
 
 // CaptureLimit is how many bytes of the standard error [Command.Capture] keeps,
 // and the usual limit for its standard output.
 const CaptureLimit = 256 << 10
 
-const captureWaitDelay = 2 * time.Second
+const (
+	controlSequence = `\[[0-?]*[\x20-/]*[@-~]?`
+	controlString   = `[\]PX^_][^\x00-\x1f]*(?:\x07|\x1b\\)?`
+	shortEscape     = `[\x20-/]*[0-~]?`
+)
+
+var escapeSequence = regexp.MustCompile(`\x1b(?:` + controlSequence + `|` + controlString + `|` + shortEscape + `)`)
 
 // Output is what a captured command printed.
 type Output struct {
@@ -25,19 +33,21 @@ type Output struct {
 
 // Capture runs the command to its end with input on its standard input, and
 // keeps at most stdoutLimit bytes of its standard output. The rest is read and
-// dropped, so the command never blocks on it. The output is returned with the
-// error of [exec.Cmd.Run] when there is one.
+// dropped, so the command never blocks on it. What the command left running is
+// killed as [Command.Start] does, and is not a failure. The output is returned
+// with the error of [Run.Wait] when there is one.
 func (c Command) Capture(ctx context.Context, input string, stdoutLimit int) (Output, error) {
-	stdout := &cappedBuffer{limit: stdoutLimit}
 	stderr := &cappedBuffer{limit: CaptureLimit}
-	cmd := c.Cmd(ctx)
-	if input != "" {
-		cmd.Stdin = strings.NewReader(input)
+	run, err := c.Start(ctx, input, stderr)
+	if err != nil {
+		return Output{}, err
 	}
-	cmd.Stdout = stdout
-	cmd.Stderr = stderr
-	cmd.WaitDelay = captureWaitDelay
-	err := cmd.Run()
+	defer run.Stop()
+	stdout := &cappedBuffer{limit: stdoutLimit}
+	_, readErr := Read(run, func(output io.Reader) (int64, error) {
+		return io.Copy(stdout, output)
+	})
+	err = errors.Join(IgnoreCut(readErr), run.Wait())
 	return Output{Stdout: stdout.data.String(), Stderr: stderr.data.String(), IsStdoutCut: stdout.isCut}, err
 }
 
@@ -64,20 +74,8 @@ func (b *cappedBuffer) Write(data []byte) (int, error) {
 	return len(data), nil
 }
 
-// StripANSI removes the terminal escape sequences of text, such as the colours a
-// CLI prints even when nobody reads them.
+// StripANSI removes the terminal escape sequences of text, such as the colours,
+// links and titles a CLI prints even when nobody reads them.
 func StripANSI(text string) string {
-	kept := make([]rune, 0, len(text))
-	inEscape := false
-	for _, char := range text {
-		switch {
-		case char == '\x1b':
-			inEscape = true
-		case inEscape && ((char >= 'A' && char <= 'Z') || (char >= 'a' && char <= 'z')):
-			inEscape = false
-		case !inEscape:
-			kept = append(kept, char)
-		}
-	}
-	return string(kept)
+	return escapeSequence.ReplaceAllString(text, "")
 }

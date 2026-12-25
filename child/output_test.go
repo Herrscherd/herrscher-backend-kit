@@ -74,8 +74,20 @@ func TestReadLineRefusesALineOverTheLimit(t *testing.T) {
 }
 
 func TestStripANSIRemovesEscapes(t *testing.T) {
-	if got := child.StripANSI("\x1b[1;32mauto\x1b[0m - Auto"); got != "auto - Auto" {
-		t.Fatalf("StripANSI = %q", got)
+	for name, text := range map[string]string{
+		"colours":             "\x1b[1;32mauto\x1b[0m - Auto",
+		"function key":        "\x1b[3~auto - Auto",
+		"link ended by ST":    "\x1b]8;;https://example.com\x1b\\auto\x1b]8;;\x1b\\ - Auto",
+		"title ended by BEL":  "\x1b]0;agent models\aauto - Auto",
+		"character set":       "\x1b(Bauto - Auto",
+		"cursor kept and set": "\x1b7auto\x1b8 - Auto",
+		"cut at the end":      "auto - Auto\x1b[1;",
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := child.StripANSI(text); got != "auto - Auto" {
+				t.Fatalf("StripANSI = %q, want %q", got, "auto - Auto")
+			}
+		})
 	}
 }
 
