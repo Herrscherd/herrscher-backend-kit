@@ -2,9 +2,9 @@
 // session.
 //
 // It owns how such a file reaches the disk: confined to the folder, staged next
-// to its target, then renamed over it, readable by its owner only. What goes in
-// the files belongs to the backend. The cursor, grok, antigravity, codex and
-// claude backends import it.
+// to its target, then renamed over it, readable by its owner only on systems with
+// file modes. What goes in the files belongs to the backend. The cursor, grok,
+// antigravity, codex and claude backends import it.
 package workspace
 
 import (
@@ -51,8 +51,8 @@ func Prepare(dir string, write func(root *os.Root) error) error {
 }
 
 // WriteFile puts content in the file at relative, creating its folders. The file
-// that was there is replaced whole, never written into, and the new one is
-// readable by its owner only. It returns [ErrNotRegular] when relative names
+// that was there is replaced whole, never written into, and the new one has
+// the mode 0600. It returns [ErrNotRegular] when relative names
 // something other than a regular file.
 func WriteFile(root *os.Root, relative string, content []byte) error {
 	if err := root.MkdirAll(filepath.Dir(relative), dirMode); err != nil {
@@ -68,13 +68,16 @@ func WriteFile(root *os.Root, relative string, content []byte) error {
 	if err := writeStaged(root, staged, content); err != nil {
 		return errors.Join(err, root.Remove(staged))
 	}
-	return root.Rename(staged, relative)
+	if err := root.Rename(staged, relative); err != nil {
+		return errors.Join(err, root.Remove(staged))
+	}
+	return nil
 }
 
 // WriteAgents puts the persona of the agent, then the notes about its user, in
-// [AgentsFile]. A nil user leaves the notes out, and an
-// empty persona with a nil user writes no file. It returns the errors of
-// [WriteFile].
+// [AgentsFile]. A nil user leaves the notes out. An empty persona with a nil user
+// writes nothing, and leaves the file already there as it is. It returns the
+// errors of [WriteFile].
 func WriteAgents(root *os.Root, persona string, user *string) error {
 	if persona == "" && user == nil {
 		return nil

@@ -42,7 +42,8 @@ func SplitCommand(setting, fallback string) []string {
 
 // Cmd returns the command ready to be wired and started by the caller. Its
 // Cancel function, run when ctx is done, kills the process and everything it
-// started; the caller may also run it once the command has started.
+// started; a caller that stops the command by itself runs it too, once the
+// command has started.
 func (c Command) Cmd(ctx context.Context) *exec.Cmd {
 	var program string
 	var args []string

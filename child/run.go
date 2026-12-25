@@ -71,14 +71,17 @@ func (r *Run) Stop() {
 	r.stop()
 }
 
-// Exited is closed once the command has exited and its leftovers are killed.
+// Exited is closed once the command has exited and, on systems with process
+// groups, its leftovers are killed.
 func (r *Run) Exited() <-chan struct{} {
 	return r.exited
 }
 
-// Wait waits for the command to exit and releases its output. The error is the
-// one of [exec.Cmd.Wait], joined with a failure to write the input. A command
-// that exits without reading all of its input is not a failure.
+// Wait waits for the command to exit and releases its output. A command blocked
+// on an output nobody reads does not exit: [Run.Drain] or [Run.Stop] comes
+// first. The error is the one of [exec.Cmd.Wait], joined with a failure to write
+// the input. A command that exits without reading all of its input is not a
+// failure.
 func (r *Run) Wait() error {
 	<-r.exited
 	return errors.Join(r.exitErr, r.closeStdout())

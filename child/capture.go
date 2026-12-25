@@ -7,8 +7,8 @@ import (
 	"time"
 )
 
-// CaptureLimit is how many bytes of each output [Command.Capture] keeps when the
-// caller has no reason to choose otherwise.
+// CaptureLimit is how many bytes of the standard error [Command.Capture] keeps,
+// and the usual limit for its standard output.
 const CaptureLimit = 256 << 10
 
 const captureWaitDelay = 2 * time.Second
