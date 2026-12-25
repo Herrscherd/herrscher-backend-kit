@@ -14,9 +14,9 @@ import (
 const CaptureLimit = 256 << 10
 
 const (
-	controlSequence = `\[[0-?]*[\x20-/]*[@-~]?`
+	controlSequence = `\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]?`
 	controlString   = `[\]PX^_][^\x00-\x1f]*(?:\x07|\x1b\\)?`
-	shortEscape     = `[\x20-/]*[0-~]?`
+	shortEscape     = `[\x20-\x2f]*[\x30-\x7e]?`
 )
 
 var escapeSequence = regexp.MustCompile(`\x1b(?:` + controlSequence + `|` + controlString + `|` + shortEscape + `)`)
