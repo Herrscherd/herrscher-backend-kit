@@ -40,7 +40,8 @@ func killAfterTreeFailure(process *os.Process, treeErr error) error {
 }
 
 func hasEnded(process *os.Process) bool {
-	return errors.Is(process.Signal(syscall.Signal(0)), os.ErrProcessDone)
+	err := process.Signal(syscall.Signal(0))
+	return errors.Is(err, os.ErrProcessDone) || errors.Is(err, syscall.EINVAL)
 }
 
 func isReaderGone(err error) bool {
