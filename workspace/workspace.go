@@ -1,0 +1,110 @@
+// Package workspace writes the files a Herrscher backend owns in the folder of a
+// session.
+//
+// It owns how such a file reaches the disk: confined to the folder, staged next
+// to its target, then renamed over it, readable by its owner only. What goes in
+// the files belongs to the backend. The cursor, grok, antigravity, codex and
+// claude backends import it.
+package workspace
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+)
+
+const (
+	fileMode      = 0o600
+	dirMode       = 0o700
+	stagingSuffix = ".staging"
+	agentsFile    = "AGENTS.md"
+	userHeading   = "\n\n# User\n\n"
+)
+
+var (
+	// ErrNoDirectory reports a workspace prepared with no directory to write into.
+	ErrNoDirectory = errors.New("workspace directory is empty")
+	// ErrNotRegular reports a workspace file that is not a regular file, such as a
+	// link or a folder.
+	ErrNotRegular = errors.New("workspace file is not a regular file")
+)
+
+// Prepare creates dir when it is missing and runs write on it. The root write
+// receives refuses every path that leaves dir, and is closed when write returns.
+// It returns [ErrNoDirectory] for an empty dir, and the error of write.
+func Prepare(dir string, write func(root *os.Root) error) error {
+	if dir == "" {
+		return ErrNoDirectory
+	}
+	if err := os.MkdirAll(dir, dirMode); err != nil {
+		return err
+	}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	return errors.Join(write(root), root.Close())
+}
+
+// WriteFile puts content in the file at relative, creating its folders. The file
+// that was there is replaced whole, never written into, and the new one is
+// readable by its owner only. It returns [ErrNotRegular] when relative names
+// something other than a regular file.
+func WriteFile(root *os.Root, relative string, content []byte) error {
+	if err := root.MkdirAll(filepath.Dir(relative), dirMode); err != nil {
+		return err
+	}
+	if err := refuseNonRegular(root, relative); err != nil {
+		return err
+	}
+	staged := relative + stagingSuffix
+	if err := root.Remove(staged); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := writeStaged(root, staged, content); err != nil {
+		return errors.Join(err, root.Remove(staged))
+	}
+	return root.Rename(staged, relative)
+}
+
+// WriteAgents puts the persona of the agent, then the notes about its user, in
+// the AGENTS.md file at the top of root. A nil user leaves the notes out, and an
+// empty persona with a nil user writes no file. It returns the errors of
+// [WriteFile].
+func WriteAgents(root *os.Root, persona string, user *string) error {
+	if persona == "" && user == nil {
+		return nil
+	}
+	content := persona
+	if user != nil {
+		content += userHeading + *user
+	}
+	return WriteFile(root, agentsFile, []byte(content))
+}
+
+func refuseNonRegular(root *os.Root, relative string) error {
+	info, err := root.Lstat(relative)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("%s: %w", relative, ErrNotRegular)
+	}
+	return nil
+}
+
+func writeStaged(root *os.Root, staged string, content []byte) error {
+	file, err := root.OpenFile(staged, os.O_WRONLY|os.O_CREATE|os.O_EXCL, fileMode)
+	if err != nil {
+		return err
+	}
+	if _, err := file.Write(content); err != nil {
+		return errors.Join(err, file.Close())
+	}
+	return file.Close()
+}

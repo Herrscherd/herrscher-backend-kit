@@ -1,0 +1,133 @@
+//go:build unix
+
+package child_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/Herrscherd/herrscher-backend-kit/child"
+)
+
+const escapeAndPrint = "setsid sh -c 'echo $$ > %[1]s; exec sleep 30' &\nwhile [ ! -s %[1]s ]; do :; done\nprintf ok"
+
+func shell(script string, args ...any) child.Command {
+	return child.Command{Argv: []string{"sh", "-c", fmt.Sprintf(script, args...)}}
+}
+
+func isGone(pid int) bool {
+	if errors.Is(syscall.Kill(pid, 0), syscall.ESRCH) {
+		return true
+	}
+	stat, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	if err != nil {
+		return false
+	}
+	_, state, _ := strings.Cut(string(stat), ") ")
+	return strings.HasPrefix(state, "Z") || strings.HasPrefix(state, "X")
+}
+
+func assertGone(t *testing.T, pid int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for !isGone(pid) {
+		if time.Now().After(deadline) {
+			t.Fatalf("leftover %d still alive", pid)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestTheExitKillsWhatTheCommandLeft(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	run := start(t, helper(helperSpawn, pidPath), "")
+	if err := run.Drain(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Wait(); err != nil {
+		t.Fatalf("Wait = %v, want nil", err)
+	}
+	assertGone(t, readPid(t, pidPath))
+}
+
+func TestStopKillsTheWholeGroup(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	run := start(t, shell("sleep 30 &\necho $! > %s\necho ready\nsleep 30", pidPath), "")
+	if _, err := child.Read(run, func(output io.Reader) (int, error) {
+		return io.ReadFull(output, make([]byte, len("ready")))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run.Stop()
+	if err := run.Wait(); err == nil {
+		t.Fatal("Wait = nil, want the killed command reported")
+	}
+	assertGone(t, readPid(t, pidPath))
+}
+
+func TestAnEscapedLeftoverHoldingTheOutputIsCutAfterTheGrace(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	started := time.Now()
+	run := start(t, shell(escapeAndPrint, pidPath), "")
+	var cut error
+	text, err := child.Read(run, func(output io.Reader) (string, error) {
+		var kept []byte
+		kept, cut = io.ReadAll(output)
+		return string(kept), child.IgnoreCut(cut)
+	})
+	if err != nil || text != "ok" {
+		t.Fatalf("Read = %q, %v, want ok", text, err)
+	}
+	if cut == nil {
+		t.Fatal("the output ended by itself, the grace was not exercised")
+	}
+	if err := run.Drain(); err != nil {
+		t.Fatalf("Drain = %v, want nil", err)
+	}
+	if err := run.Wait(); err != nil {
+		t.Fatalf("Wait = %v, want nil", err)
+	}
+	assertBounded(t, started)
+}
+
+func TestAnEscapedLeftoverHoldingTheInputDoesNotHoldTheCaller(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	started := time.Now()
+	script := "exec 3<&0\nsetsid sh -c 'echo $$ > %[1]s; exec sleep 30' <&3 >/dev/null &\nwhile [ ! -s %[1]s ]; do :; done\nprintf ok"
+	run := start(t, shell(script, pidPath), strings.Repeat("x", morePipesThanOne))
+	text, err := readAll(run)
+	if err != nil || text != "ok" {
+		t.Fatalf("Read = %q, %v, want ok", text, err)
+	}
+	if err := run.Wait(); err != nil {
+		t.Fatalf("Wait = %v, want the unread input ignored", err)
+	}
+	assertBounded(t, started)
+}
+
+func TestInputTheCommandDoesNotReadIsNotAFailure(t *testing.T) {
+	run := start(t, helper(helperSkip), strings.Repeat("x", morePipesThanOne))
+	if err := run.Drain(); err != nil {
+		t.Fatal(err)
+	}
+	if err := run.Wait(); err != nil {
+		t.Fatalf("Wait = %v, want nil", err)
+	}
+}
+
+func TestCaptureKillsTheWholeGroupAtTheDeadline(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+	defer cancel()
+	if _, err := shell("sleep 30 &\necho $! > %s\nsleep 30", pidPath).Capture(ctx, "", child.CaptureLimit); err == nil {
+		t.Fatal("Capture of a hanging command returned no error")
+	}
+	assertGone(t, readPid(t, pidPath))
+}
