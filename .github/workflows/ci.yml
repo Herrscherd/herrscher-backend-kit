@@ -28,5 +28,5 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Child processes and workspace files on Windows
-        run: go test -race ./child ./workspace ./prompt
+      - name: Every package on Windows
+        run: go test -race ./...

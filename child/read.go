@@ -8,7 +8,10 @@ import (
 	"time"
 )
 
-const outputGrace = time.Second
+const (
+	outputGrace      = time.Second
+	lineGrowthFactor = 2
+)
 
 // ErrLineTooLong reports a line of output longer than the reader accepts.
 var ErrLineTooLong = errors.New("output line is too long")
@@ -88,7 +91,7 @@ func IgnoreCut(err error) error {
 // ReadLine returns the next line of reader with its line feed, whatever the size
 // of its buffer. The last line comes with the error that ended the output. A line
 // longer than limit bytes ends with [ErrLineTooLong], and the reader is left in the
-// middle of it.
+// middle of it. The line never holds more than limit bytes of memory.
 func ReadLine(reader *bufio.Reader, limit int) ([]byte, error) {
 	var line []byte
 	for {
@@ -96,9 +99,19 @@ func ReadLine(reader *bufio.Reader, limit int) ([]byte, error) {
 		if len(line)+len(chunk) > limit {
 			return nil, ErrLineTooLong
 		}
-		line = append(line, chunk...)
+		line = appendWithinLimit(line, chunk, limit)
 		if !errors.Is(err, bufio.ErrBufferFull) {
 			return line, err
 		}
 	}
+}
+
+func appendWithinLimit(line, chunk []byte, limit int) []byte {
+	needed := len(line) + len(chunk)
+	if needed > cap(line) {
+		grown := make([]byte, len(line), min(max(lineGrowthFactor*cap(line), needed), limit))
+		copy(grown, line)
+		line = grown
+	}
+	return append(line, chunk...)
 }

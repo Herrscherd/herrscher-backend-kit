@@ -73,6 +73,17 @@ func TestReadLineRefusesALineOverTheLimit(t *testing.T) {
 	}
 }
 
+func TestReadLineHoldsNoMoreThanTheLimit(t *testing.T) {
+	const limit = 100
+	line, err := child.ReadLine(bufio.NewReaderSize(strings.NewReader(strings.Repeat("y", limit-1)+"\n"), 16), limit)
+	if err != nil || len(line) != limit {
+		t.Fatalf("ReadLine = %d bytes, %v, want a line of %d", len(line), err, limit)
+	}
+	if cap(line) > limit {
+		t.Fatalf("cap = %d, want at most %d", cap(line), limit)
+	}
+}
+
 func TestStripANSIRemovesEscapes(t *testing.T) {
 	for name, text := range map[string]string{
 		"colours":             "\x1b[1;32mauto\x1b[0m - Auto",

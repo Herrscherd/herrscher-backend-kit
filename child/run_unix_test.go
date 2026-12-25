@@ -72,6 +72,23 @@ func TestStopKillsTheWholeGroup(t *testing.T) {
 	assertGone(t, readPid(t, pidPath))
 }
 
+func TestStopKillsACommandThatLeftItsGroup(t *testing.T) {
+	joinedPath, leftPath := leftoverPidFile(t), leftoverPidFile(t)
+	started := time.Now()
+	run := start(t, helper(helperLeave, joinedPath, leftPath), "")
+	if _, err := child.Read(run, func(output io.Reader) (int, error) {
+		return io.ReadFull(output, make([]byte, len("ready")))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run.Stop()
+	if err := run.Wait(); err == nil {
+		t.Fatal("Wait = nil, want the killed command reported")
+	}
+	assertBounded(t, started)
+	assertGone(t, readPid(t, leftPath))
+}
+
 func TestAnEscapedLeftoverHoldingTheOutputIsCutAfterTheGrace(t *testing.T) {
 	pidPath := leftoverPidFile(t)
 	started := time.Now()

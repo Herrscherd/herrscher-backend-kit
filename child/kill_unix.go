@@ -14,11 +14,15 @@ func groupChild(cmd *exec.Cmd) {
 }
 
 func killGroup(process *os.Process) error {
-	err := syscall.Kill(-process.Pid, syscall.SIGKILL)
-	if err != nil && !errors.Is(err, syscall.ESRCH) {
-		return err
+	groupErr := syscall.Kill(-process.Pid, syscall.SIGKILL)
+	if errors.Is(groupErr, syscall.ESRCH) {
+		groupErr = nil
 	}
-	return nil
+	leaderErr := process.Kill()
+	if errors.Is(leaderErr, os.ErrProcessDone) {
+		leaderErr = nil
+	}
+	return errors.Join(groupErr, leaderErr)
 }
 
 func killLeftovers(process *os.Process) error {
