@@ -57,6 +57,13 @@ func TestStartReportsAMissingProgram(t *testing.T) {
 	}
 }
 
+func TestWaitReportsACommandThatNeverStarted(t *testing.T) {
+	cmd := child.Command{Argv: []string{"no-such-program-in-the-path"}}.Cmd(t.Context())
+	if err := child.Wait(cmd); err == nil {
+		t.Fatal("Wait on a command that was never started returned no error")
+	}
+}
+
 func TestTheEndOfTheContextKillsTheCommand(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	started := time.Now()

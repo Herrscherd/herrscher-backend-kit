@@ -111,14 +111,10 @@ func writeInput(stdin io.WriteCloser, input string) error {
 
 func (r *Run) reap() {
 	defer close(r.exited)
-	waitErr := r.cmd.Wait()
-	if errors.Is(waitErr, exec.ErrWaitDelay) {
-		waitErr = nil
-	}
-	killErr := killLeftovers(r.cmd.Process)
+	waitErr := Wait(r.cmd)
 	closeErr := closeOnce(r.stdin)
 	<-r.written
-	r.exitErr = errors.Join(waitErr, r.stopErr, killErr, closeErr, r.inputErr)
+	r.exitErr = errors.Join(waitErr, r.stopErr, closeErr, r.inputErr)
 }
 
 func (r *Run) closeStdout() error {

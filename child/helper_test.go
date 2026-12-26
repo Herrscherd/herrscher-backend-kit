@@ -24,6 +24,7 @@ const (
 	helperFail     = "fail"
 	helperHang     = "hang"
 	helperSpawn    = "spawn"
+	helperLeave    = "leave-group"
 	hangTime       = 30 * time.Second
 	turnLimit      = 5 * time.Second
 	failCode       = 3
@@ -61,6 +62,8 @@ func runHelper(name string, args []string) error {
 		return nil
 	case helperSpawn:
 		return spawnHelper(args[0])
+	case helperLeave:
+		return leaveGroup(args[0], args[1])
 	}
 	return errHelper
 }

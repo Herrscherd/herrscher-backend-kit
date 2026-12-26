@@ -16,6 +16,8 @@ import (
 	"github.com/Herrscherd/herrscher-backend-kit/child"
 )
 
+const settleTime = 200 * time.Millisecond
+
 const escapeAndPrint = "setsid sh -c 'echo $$ > %[1]s; exec sleep 30' &\nwhile [ ! -s %[1]s ]; do :; done\nprintf ok"
 
 func shell(script string, args ...any) child.Command {
@@ -70,6 +72,23 @@ func TestStopKillsTheWholeGroup(t *testing.T) {
 		t.Fatal("Wait = nil, want the killed command reported")
 	}
 	assertGone(t, readPid(t, pidPath))
+}
+
+func TestStopKillsACommandThatLeftItsGroup(t *testing.T) {
+	joinedPath, leftPath := leftoverPidFile(t), leftoverPidFile(t)
+	started := time.Now()
+	run := start(t, helper(helperLeave, joinedPath, leftPath), "")
+	if _, err := child.Read(run, func(output io.Reader) (int, error) {
+		return io.ReadFull(output, make([]byte, len("ready")))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run.Stop()
+	if err := run.Wait(); err == nil {
+		t.Fatal("Wait = nil, want the killed command reported")
+	}
+	assertBounded(t, started)
+	assertGone(t, readPid(t, leftPath))
 }
 
 func TestAnEscapedLeftoverHoldingTheOutputIsCutAfterTheGrace(t *testing.T) {
@@ -137,6 +156,33 @@ func TestCmdKillsTheWholeGroupWhenItsContextIsDone(t *testing.T) {
 	cancel()
 	if err := cmd.Wait(); err == nil {
 		t.Fatal("Wait = nil, want the killed command reported")
+	}
+	assertGone(t, readPid(t, pidPath))
+}
+
+func TestCancelLeavesTheGroupOfACommandAlreadyWaitedFor(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	cmd := shell("sleep 30 &\necho $! > %s", pidPath).Cmd(t.Context())
+	if err := cmd.Run(); err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Cancel(); err != nil {
+		t.Fatalf("Cancel = %v, want nil", err)
+	}
+	time.Sleep(settleTime)
+	if isGone(readPid(t, pidPath)) {
+		t.Fatal("Cancel killed a group whose number may belong to another command")
+	}
+}
+
+func TestWaitKillsWhatTheCommandLeft(t *testing.T) {
+	pidPath := leftoverPidFile(t)
+	cmd := shell("sleep 30 &\necho $! > %s", pidPath).Cmd(t.Context())
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	if err := child.Wait(cmd); err != nil {
+		t.Fatalf("Wait = %v, want nil", err)
 	}
 	assertGone(t, readPid(t, pidPath))
 }

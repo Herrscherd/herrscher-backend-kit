@@ -28,5 +28,6 @@ jobs:
         with:
           go-version-file: go.mod
           cache: true
-      - name: Child processes and workspace files on Windows
-        run: go test -race ./child ./workspace ./prompt
+      - name: Every package a backend imports, on Windows
+        shell: bash
+        run: go list ./... | grep -v /tools/ | xargs go test -race
