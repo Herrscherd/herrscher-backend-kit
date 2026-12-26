@@ -14,15 +14,27 @@ func groupChild(cmd *exec.Cmd) {
 }
 
 func killGroup(process *os.Process) error {
-	groupErr := syscall.Kill(-process.Pid, syscall.SIGKILL)
-	if errors.Is(groupErr, syscall.ESRCH) {
-		groupErr = nil
+	if isReaped(process) {
+		return nil
 	}
+	groupErr := killRestOfGroup(process)
 	leaderErr := process.Kill()
 	if errors.Is(leaderErr, os.ErrProcessDone) {
 		leaderErr = nil
 	}
 	return errors.Join(groupErr, leaderErr)
+}
+
+func isReaped(process *os.Process) bool {
+	return errors.Is(process.Signal(syscall.Signal(0)), os.ErrProcessDone)
+}
+
+func killRestOfGroup(process *os.Process) error {
+	err := syscall.Kill(-process.Pid, syscall.SIGKILL)
+	if errors.Is(err, syscall.ESRCH) {
+		return nil
+	}
+	return err
 }
 
 func isReaderGone(err error) bool {

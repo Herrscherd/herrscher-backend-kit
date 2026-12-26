@@ -31,6 +31,10 @@ func killGroup(process *os.Process) error {
 	return killAfterTreeFailure(process, treeErr)
 }
 
+func killRestOfGroup(*os.Process) error {
+	return nil
+}
+
 func killAfterTreeFailure(process *os.Process, treeErr error) error {
 	err := process.Kill()
 	if err != nil && hasEnded(process) {

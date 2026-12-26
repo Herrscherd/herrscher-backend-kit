@@ -1,6 +1,6 @@
 // Package health writes the reports of a Herrscher backend that checks its CLI.
 //
-// It owns the reports that mean the same for every CLI: it answered, it cannot be
+// It owns the reports that several backends share: the CLI answered, it cannot be
 // reached, its command failed. The command to run, the reading of its answer and
 // the way to sign in belong to the backend. It is made for the cursor, grok,
 // antigravity, codex and claude backends.
