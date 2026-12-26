@@ -63,11 +63,14 @@ func (c Command) Cmd(ctx context.Context) *exec.Cmd {
 // Wait waits for cmd, started from [Command.Cmd], and kills what it left running
 // on systems with process groups. It does so at once, because the group keeps its
 // number only while one of its processes lives. A command that left something
-// holding its output is not a failure.
+// holding its output is not a failure. A command that was never started is one.
 func Wait(cmd *exec.Cmd) error {
 	waitErr := cmd.Wait()
 	if errors.Is(waitErr, exec.ErrWaitDelay) {
 		waitErr = nil
+	}
+	if cmd.Process == nil {
+		return waitErr
 	}
 	return errors.Join(waitErr, killRestOfGroup(cmd.Process))
 }
